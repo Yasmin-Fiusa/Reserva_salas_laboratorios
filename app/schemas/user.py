@@ -1,14 +1,24 @@
-from typing import Literal
-
 from pydantic import BaseModel, ConfigDict, Field
 
 
-# TODO (Antonio): se quiser deixar mais rígido (ex: validar formato do email ou senha mais forte), pode mexer aqui
+# o cadastro não recebe mais o role: quem se cadastra sempre vira 'user'
+# (o admin é criado pelo script app/seed.py)
 class UserCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     email: str = Field(..., min_length=5, max_length=150)
-    password: str = Field(..., min_length=6)
-    role: Literal["user", "admin"] = Field("user")
+    password: str = Field(..., min_length=6, max_length=72)  # bcrypt só aceita até 72 bytes
+
+
+# dados que o usuário manda pra fazer login
+class UserLogin(BaseModel):
+    email: str
+    password: str
+
+
+# resposta do login com o token JWT
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
 
 
 # resposta de usuário - deixei o password_hash de fora de propósito pra nunca vazar a senha na API

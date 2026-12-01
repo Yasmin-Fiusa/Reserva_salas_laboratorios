@@ -1,4 +1,5 @@
 from sqlalchemy import CheckConstraint, Column, Integer, String
+from sqlalchemy.orm import relationship
 
 from app.database import Base
 
@@ -16,3 +17,9 @@ class Room(Base):
     name = Column(String(100), unique=True, nullable=False, index=True)
     capacity = Column(Integer, nullable=False)
     location = Column(String(150), nullable=False)
+
+    # uma sala pode ter várias reservas
+    # cascade: se apagar a sala, as reservas dela vão junto (senão ficavam reservas sem sala)
+    reservations = relationship(
+        "Reservation", back_populates="room", cascade="all, delete-orphan"
+    )
