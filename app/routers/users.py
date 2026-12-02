@@ -4,7 +4,9 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.schemas.user import UserCreate, UserResponse
+from app.schemas.user import TokenResponse, UserCreate, UserLogin, UserResponse
+# Essa parte foi adicionada ou alterada por Antonio - 2412039
+from app.security import ACCESS_TOKEN_EXPIRE_SECONDS, create_access_token, verify_password
 
 router = APIRouter(prefix="/api", tags=["Usuários e Autenticação"])
 
@@ -34,4 +36,24 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
     return new_user
 
 
-# TODO (Antonio): colocar aqui a rota POST /api/login devolvendo o token JWT (expiração de 1h)
+# Essa parte foi adicionada ou alterada por Antonio - 2412039
+@router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK)
+def login_user(login_data: UserLogin, db: Session = Depends(get_db)):
+    """Autentica o usuário por e-mail e senha e retorna um JWT válido por 1 hora."""
+    user = db.query(User).filter(User.email == login_data.email).first()
+    if not user or not verify_password(login_data.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="E-mail ou senha inválidos.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    access_token = create_access_token(
+        subject=user.id,
+        extra_claims={"role": user.role},
+    )
+    return TokenResponse(
+        access_token=access_token,
+        token_type="bearer",
+        expires_in=ACCESS_TOKEN_EXPIRE_SECONDS,
+    )

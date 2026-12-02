@@ -4,3 +4,4 @@ sqlalchemy
 pydantic
 alembic
 bcrypt
+PyJWT  # Essa parte foi adicionada ou alterada por Antonio - 2412039

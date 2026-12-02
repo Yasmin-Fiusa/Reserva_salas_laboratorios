@@ -40,7 +40,8 @@ Acesse a documentação interativa (Swagger UI) em:
 
 ### Usuários e Autenticação
 - `POST /api/register` — Cadastra usuário com senha em hash (`bcrypt`).
-- `POST /api/login` — *(TODO: Antonio — autenticação com JWT)*
+<!-- Essa parte foi adicionada ou alterada por Antonio - 2412039 -->
+- `POST /api/login` — Autentica com e-mail e senha e retorna token JWT (`Bearer`, expiração de 1 hora).
 
 ### Salas
 - `GET /api/rooms?page=1&size=10` — Lista salas paginadas (rota pública).
@@ -56,6 +57,16 @@ Acesse a documentação interativa (Swagger UI) em:
 
 ---
 
-## Teste Rápido (antes do JWT ficar pronto)
-1. Crie um usuário `admin` em `POST /api/register` e anote o `id` retornado (ex.: `1`).
-2. Nas rotas protegidas, envie o header **`X-User-Id`** com o `id` do usuário.
+<!-- Essa parte foi adicionada ou alterada por Antonio - 2412039 -->
+## Popular Banco de Dados Inicial (Seed)
+Para criar o administrador inicial (`admin@reservas.com` / `admin123`) e as salas de exemplo:
+```bash
+python -m app.seed
+```
+
+## Teste Rápido com JWT
+1. Execute o seed (`python -m app.seed`) ou cadastre um usuário em `POST /api/register`.
+2. Faça login em `POST /api/login` informando `email` e `password` para obter o `access_token`.
+3. Nas rotas protegidas (ou pelo botão **Authorize** no `/docs`), envie o header **`Authorization: Bearer <access_token>`**.
+
+> Consulte o detalhamento completo das implementações em [docs/DOCUMENTACAO_AUTENTICACAO_SEED.md](docs/DOCUMENTACAO_AUTENTICACAO_SEED.md).
