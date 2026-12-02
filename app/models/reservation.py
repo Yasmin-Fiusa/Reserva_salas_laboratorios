@@ -1,9 +1,9 @@
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy.orm import relationship
 
 from app.database import Base
 
 
-# TODO (Yasmin): conferir as chaves estrangeiras, adicionar os relationships e rodar a migration no Alembic
 class Reservation(Base):
     __tablename__ = "reservations"
 
@@ -13,3 +13,7 @@ class Reservation(Base):
     start_time = Column(DateTime, nullable=False)
     end_time = Column(DateTime, nullable=False)
     reason = Column(String(255), nullable=False)
+
+    # cada reserva pertence a uma sala e a um usuário
+    room = relationship("Room", back_populates="reservations")
+    user = relationship("User", back_populates="reservations")

@@ -3,14 +3,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.database import Base, engine
-from app.models import reservation as reservation_model  # noqa: F401
-from app.models import room as room_model  # noqa: F401
-from app.models import user as user_model  # noqa: F401
+from app import models  # noqa: F401  (carrega os modelos)
 from app.routers import reservations, rooms, users
 
-# Cria as tabelas no banco SQLite automaticamente ao iniciar a aplicação
-Base.metadata.create_all(bind=engine)
+# as tabelas agora são criadas pelo Alembic (alembic upgrade head), não mais aqui
 
 app = FastAPI(
     title="Sistema de Gerenciamento e Reserva de Salas",

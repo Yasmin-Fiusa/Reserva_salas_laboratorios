@@ -1,28 +1,40 @@
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.reservation import Reservation
 from app.models.user import User
+from app.security import decode_access_token
+
+# lê o header "Authorization: Bearer <token>"
+# auto_error=False pra eu mesmo devolver o erro 401 no formato padrão da API
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
-# TODO (Antonio): por enquanto tô pegando o usuário pelo header X-User-Id só pra conseguir testar as rotas.
-# Quando o login estiver pronto, troca isso pela leitura do JWT (Authorization: Bearer <token>).
+# pega o usuário logado a partir do token JWT
 def get_current_user(
-    x_user_id: int | None = Header(default=None, alias="X-User-Id"),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    if x_user_id is None:
+    if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Não autenticado. Informe um token válido (ou header X-User-Id temporariamente).",
+            detail="Não autenticado. Envie o token no header Authorization: Bearer <token>.",
         )
 
-    user = db.query(User).filter(User.id == x_user_id).first()
+    user_id = decode_access_token(credentials.credentials)
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token inválido ou expirado.",
+        )
+
+    user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Usuário autenticado não encontrado.",
+            detail="Usuário do token não encontrado.",
         )
 
     return user

@@ -26,7 +26,19 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Iniciar o servidor
+### 3. Criar as tabelas (Alembic)
+```bash
+alembic upgrade head
+```
+
+### 4. Criar o administrador inicial
+```bash
+python -m app.seed
+```
+Por padrão cria o admin `admin@admin.com` com senha `admin123`
+(dá pra trocar com as variáveis `ADMIN_EMAIL`, `ADMIN_PASSWORD` e `ADMIN_NAME`).
+
+### 5. Iniciar o servidor
 ```bash
 uvicorn app.main:app --reload
 ```
@@ -39,8 +51,8 @@ Acesse a documentação interativa (Swagger UI) em:
 ## Rotas Disponíveis
 
 ### Usuários e Autenticação
-- `POST /api/register` — Cadastra usuário com senha em hash (`bcrypt`).
-- `POST /api/login` — *(TODO: Antonio — autenticação com JWT)*
+- `POST /api/register` — Cadastra usuário com senha em hash (`bcrypt`). Sempre cria com perfil `user`.
+- `POST /api/login` — Recebe `email` e `password` e devolve o token JWT (vale 1 hora).
 
 ### Salas
 - `GET /api/rooms?page=1&size=10` — Lista salas paginadas (rota pública).
@@ -56,6 +68,7 @@ Acesse a documentação interativa (Swagger UI) em:
 
 ---
 
-## Teste Rápido (antes do JWT ficar pronto)
-1. Crie um usuário `admin` em `POST /api/register` e anote o `id` retornado (ex.: `1`).
-2. Nas rotas protegidas, envie o header **`X-User-Id`** com o `id` do usuário.
+## Como usar o token
+1. Faça login em `POST /api/login` e copie o `access_token`.
+2. Nas rotas protegidas envie o header `Authorization: Bearer <token>`.
+   No Swagger (`/docs`) é só clicar em **Authorize** e colar o token.
