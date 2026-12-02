@@ -1,0 +1,3478 @@
+{
+  "info": {
+    "name": "Reserva de Salas e Laboratórios - Testes",
+    "description": "Coleção de testes da API de Reserva de Salas e Laboratórios.\n\n**Antes de rodar:**\n1. `alembic upgrade head`\n2. `python -m app.seed` (cria admin@admin.com / admin123)\n3. `uvicorn app.main:app --reload`\n\n**Como rodar:** clique com o botão direito na coleção → *Run collection* → *Run*. As pastas precisam rodar **na ordem** (1 → 4), porque os tokens e IDs são salvos em variáveis da coleção e usados nas próximas requests.\n\nCada execução gera um `runId` novo, então dá para rodar várias vezes seguidas sem dar 409 de e-mail/sala repetidos.\n\nStatus cobertos: 200, 201, 204, 401, 403, 404, 409, 422.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Datas calculadas a cada request (horário local, sem fuso, igual a API espera)",
+          "const p = n => String(n).padStart(2, \"0\");",
+          "const day = d => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;",
+          "const at = (d, h, m) => `${day(d)}T${p(h)}:${p(m)}:00`;",
+          "",
+          "const future = new Date(); future.setDate(future.getDate() + 7);",
+          "const past = new Date(); past.setDate(past.getDate() - 1);",
+          "",
+          "pm.collectionVariables.set(\"futureDate\", day(future));",
+          "pm.collectionVariables.set(\"pastDate\", day(past));",
+          "pm.collectionVariables.set(\"resStart\", at(future, 10, 0));",
+          "pm.collectionVariables.set(\"resEnd\", at(future, 11, 0));",
+          "pm.collectionVariables.set(\"adjacentEnd\", at(future, 12, 0));",
+          "pm.collectionVariables.set(\"conflictStart\", at(future, 10, 30));",
+          "pm.collectionVariables.set(\"conflictEnd\", at(future, 11, 30));",
+          "pm.collectionVariables.set(\"res2Start\", at(future, 14, 0));",
+          "pm.collectionVariables.set(\"res2End\", at(future, 15, 0));",
+          "pm.collectionVariables.set(\"pastStart\", at(past, 10, 0));",
+          "pm.collectionVariables.set(\"pastEnd\", at(past, 11, 0));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@admin.com",
+      "type": "string"
+    },
+    {
+      "key": "adminPassword",
+      "value": "admin123",
+      "type": "string"
+    },
+    {
+      "key": "runId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "user2Token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "roomId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "roomId2",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reservationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reservationId2",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adjacentReservationId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Usuários e Login",
+      "item": [
+        {
+          "name": "Login admin -> 200",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// gera um id único por execução, pra não repetir e-mail/nome de sala",
+                  "pm.collectionVariables.set(\"runId\", Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Retorna access_token do tipo bearer\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.access_token).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(j.token_type).to.eql(\"bearer\");",
+                  "    pm.collectionVariables.set(\"adminToken\", j.access_token);",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Usa o admin criado pelo `python -m app.seed`. Salva o token em {{adminToken}}."
+          }
+        },
+        {
+          "name": "Login senha errada -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"E-mail ou senha incorretos\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"E-mail ou senha incorretos\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"senha-errada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login e-mail inexistente -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"E-mail ou senha incorretos\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"E-mail ou senha incorretos\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"naoexiste_{{runId}}@teste.com\",\n  \"password\": \"qualquer123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login sem senha -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"password\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"password\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cadastrar usuário comum -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Cria sempre com role user e sem expor a senha\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j).to.have.all.keys(\"id\", \"name\", \"email\", \"role\");",
+                  "    pm.expect(j.role).to.eql(\"user\");",
+                  "    pm.expect(j).to.not.have.property(\"password\");",
+                  "    pm.expect(j).to.not.have.property(\"password_hash\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuário Teste\",\n  \"email\": \"user_{{runId}}@teste.com\",\n  \"password\": \"senha123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cadastrar e-mail duplicado -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(409);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"e-mail\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"e-mail\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuário Teste\",\n  \"email\": \"user_{{runId}}@teste.com\",\n  \"password\": \"senha123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cadastrar tentando virar admin -> 201 (role ignorado)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Mesmo enviando role=admin, é criado como user\", function () {",
+                  "    pm.expect(pm.response.json().role).to.eql(\"user\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Espertinho\",\n  \"email\": \"esperto_{{runId}}@teste.com\",\n  \"password\": \"senha123\",\n  \"role\": \"admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Teste de segurança: o campo role enviado no cadastro precisa ser ignorado."
+          }
+        },
+        {
+          "name": "Cadastrar senha curta -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"password\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"password\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Usuário Teste\",\n  \"email\": \"curta_{{runId}}@teste.com\",\n  \"password\": \"123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cadastrar sem nome -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"name\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"name\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"semnome_{{runId}}@teste.com\",\n  \"password\": \"senha123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Login usuário comum -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Retorna access_token do tipo bearer\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.access_token).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(j.token_type).to.eql(\"bearer\");",
+                  "    pm.collectionVariables.set(\"userToken\", j.access_token);",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user_{{runId}}@teste.com\",\n  \"password\": \"senha123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Cadastrar 2º usuário -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Outro Usuário\",\n  \"email\": \"user2_{{runId}}@teste.com\",\n  \"password\": \"senha123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Usado depois para testar que um usuário não cancela reserva de outro (403)."
+          }
+        },
+        {
+          "name": "Login 2º usuário -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Retorna access_token do tipo bearer\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.access_token).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(j.token_type).to.eql(\"bearer\");",
+                  "    pm.collectionVariables.set(\"user2Token\", j.access_token);",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user2_{{runId}}@teste.com\",\n  \"password\": \"senha123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Salas",
+      "item": [
+        {
+          "name": "Listar salas (pública) -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Resposta paginada\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j).to.have.all.keys(\"items\", \"total\", \"page\", \"size\");",
+                  "    pm.expect(j.items).to.be.an(\"array\");",
+                  "    pm.expect(j.page).to.eql(1);",
+                  "    pm.expect(j.size).to.eql(10);",
+                  "    pm.expect(j.items.length).to.be.at.most(10);",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms?page=1&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Listar salas page=0 -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"page\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"page\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms?page=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Listar salas size=101 -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"size\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"size\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms?size=101",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ],
+              "query": [
+                {
+                  "key": "size",
+                  "value": "101"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Criar sala (admin) -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Sala no formato correto\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j).to.have.all.keys(\"id\", \"name\", \"capacity\", \"location\");",
+                  "    pm.expect(j.id).to.be.a(\"number\");",
+                  "});",
+                  "pm.test(\"Dados salvos iguais aos enviados\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.name).to.eql(\"Lab QA \" + pm.collectionVariables.get(\"runId\"));",
+                  "    pm.expect(j.capacity).to.eql(30);",
+                  "    pm.collectionVariables.set(\"roomId\", j.id);",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Lab QA {{runId}}\",\n  \"capacity\": 30,\n  \"location\": \"Bloco B - 2º andar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar 2ª sala (admin) -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.collectionVariables.set(\"roomId2\", pm.response.json().id);",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sala QA {{runId}}\",\n  \"capacity\": 15,\n  \"location\": \"Bloco A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar sala com nome duplicado -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(409);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"nome\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"nome\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Lab QA {{runId}}\",\n  \"capacity\": 10,\n  \"location\": \"Outro lugar\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar sala sem token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Não autenticado\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Não autenticado\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sem token {{runId}}\",\n  \"capacity\": 10,\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar sala com token inválido -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Token inválido\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Token inválido\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "token-invalido-123",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Token ruim {{runId}}\",\n  \"capacity\": 10,\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar sala como usuário comum -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(403);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Acesso negado\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Acesso negado\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Não admin {{runId}}\",\n  \"capacity\": 10,\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar sala capacidade 0 -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"capacity\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"capacity\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cap zero {{runId}}\",\n  \"capacity\": 0,\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar sala nome vazio -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"name\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"name\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"capacity\": 10,\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar sala capacidade texto -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"capacity\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"capacity\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cap texto {{runId}}\",\n  \"capacity\": \"muitos\",\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Atualizar sala (admin) -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Sala no formato correto\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j).to.have.all.keys(\"id\", \"name\", \"capacity\", \"location\");",
+                  "    pm.expect(j.id).to.be.a(\"number\");",
+                  "});",
+                  "pm.test(\"Capacidade e local atualizados\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.capacity).to.eql(40);",
+                  "    pm.expect(j.location).to.eql(\"Bloco B - sala 201\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Lab QA {{runId}}\",\n  \"capacity\": 40,\n  \"location\": \"Bloco B - sala 201\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Atualizar sala inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(404);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Sala não encontrada\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Sala não encontrada\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Fantasma {{runId}}\",\n  \"capacity\": 10,\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Atualizar com nome de outra sala -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(409);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"nome\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"nome\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sala QA {{runId}}\",\n  \"capacity\": 40,\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Atualizar sala como usuário comum -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(403);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Acesso negado\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Acesso negado\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hack {{runId}}\",\n  \"capacity\": 1,\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Atualizar sala sem token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hack {{runId}}\",\n  \"capacity\": 1,\n  \"location\": \"X\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Atualizar sala com corpo incompleto -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"name\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"name\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"capacity\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Listar salas mostra a sala criada -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Total maior que zero\", function () {",
+                  "    pm.expect(pm.response.json().total).to.be.above(0);",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms?page=1&size=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "100"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Reservas",
+      "item": [
+        {
+          "name": "Criar reserva (usuário) -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"Reserva no formato correto\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j).to.have.all.keys(\"id\", \"room_id\", \"user_id\", \"start_time\", \"end_time\", \"reason\");",
+                  "});",
+                  "pm.test(\"Reserva ligada à sala correta\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.room_id).to.eql(Number(pm.collectionVariables.get(\"roomId\")));",
+                  "    pm.expect(j.reason).to.eql(\"Aula de QA\");",
+                  "    pm.collectionVariables.set(\"reservationId\", j.id);",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"start_time\": \"{{resStart}}\",\n  \"end_time\": \"{{resEnd}}\",\n  \"reason\": \"Aula de QA\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar reserva com horário em conflito -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", function () { pm.response.to.have.status(409); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(409);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"reservada\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"reservada\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{user2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"start_time\": \"{{conflictStart}}\",\n  \"end_time\": \"{{conflictEnd}}\",\n  \"reason\": \"Conflito\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "10:30-11:30 bate com a reserva de 10:00-11:00."
+          }
+        },
+        {
+          "name": "Criar reserva encostada (começa quando a outra termina) -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.collectionVariables.set(\"adjacentReservationId\", pm.response.json().id);",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{user2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"start_time\": \"{{resEnd}}\",\n  \"end_time\": \"{{adjacentEnd}}\",\n  \"reason\": \"Logo depois\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Caso de borda: 11:00-12:00 logo após 10:00-11:00 NÃO é conflito."
+          }
+        },
+        {
+          "name": "Criar reserva com fim antes do início -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"start_time\": \"{{resEnd}}\",\n  \"end_time\": \"{{resStart}}\",\n  \"reason\": \"Invertida\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar reserva no passado -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"start_time\": \"{{pastStart}}\",\n  \"end_time\": \"{{pastEnd}}\",\n  \"reason\": \"Passado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar reserva sem motivo -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"reason\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"reason\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"start_time\": \"{{res2Start}}\",\n  \"end_time\": \"{{res2End}}\",\n  \"reason\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar reserva com data inválida -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"start_time\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"start_time\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"start_time\": \"amanhã cedo\",\n  \"end_time\": \"{{res2End}}\",\n  \"reason\": \"Data ruim\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar reserva em sala inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(404);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Sala não encontrada\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Sala não encontrada\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": 999999,\n  \"start_time\": \"{{res2Start}}\",\n  \"end_time\": \"{{res2End}}\",\n  \"reason\": \"Fantasma\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Criar reserva sem token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"start_time\": \"{{res2Start}}\",\n  \"end_time\": \"{{res2End}}\",\n  \"reason\": \"Sem token\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Minhas reservas -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Lista contém a reserva criada e só reservas minhas\", function () {",
+                  "    const list = pm.response.json();",
+                  "    pm.expect(list).to.be.an(\"array\");",
+                  "    const id = Number(pm.collectionVariables.get(\"reservationId\"));",
+                  "    pm.expect(list.map(r => r.id)).to.include(id);",
+                  "    const userId = list.find(r => r.id === id).user_id;",
+                  "    list.forEach(r => pm.expect(r.user_id).to.eql(userId));",
+                  "});",
+                  "pm.test(\"Não mostra reserva de outro usuário\", function () {",
+                  "    const other = Number(pm.collectionVariables.get(\"adjacentReservationId\"));",
+                  "    pm.expect(pm.response.json().map(r => r.id)).to.not.include(other);",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Minhas reservas sem token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Reservas da sala no dia -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Retorna as 2 reservas do dia (10h e 11h)\", function () {",
+                  "    const list = pm.response.json();",
+                  "    pm.expect(list).to.be.an(\"array\").with.lengthOf(2);",
+                  "    pm.expect(list[0].start_time <= list[1].start_time).to.be.true;",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}/reservations?date={{futureDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}",
+                "reservations"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{futureDate}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reservas da sala em dia sem reservas -> 200 (vazio)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Lista vazia\", function () {",
+                  "    pm.expect(pm.response.json()).to.be.an(\"array\").that.is.empty;",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}/reservations?date={{pastDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}",
+                "reservations"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{pastDate}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reservas da sala sem data -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"date\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"date\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reservas da sala com data inválida -> 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", function () { pm.response.to.have.status(422); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(422);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Lista de erros de validação presente\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.errors).to.be.an(\"array\").that.is.not.empty;",
+                  "});",
+                  "pm.test(\"Erro aponta o campo \\\"date\\\"\", function () {",
+                  "    const fields = pm.response.json().errors.map(e => e.field);",
+                  "    pm.expect(fields).to.include(\"date\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}/reservations?date=31-12-2026",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}",
+                "reservations"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "31-12-2026"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reservas de sala inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(404);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Sala não encontrada\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Sala não encontrada\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/999999/reservations?date={{futureDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "999999",
+                "reservations"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{futureDate}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reservas da sala sem token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}/reservations?date={{futureDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}",
+                "reservations"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{futureDate}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Cancelar reserva de outro usuário -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(403);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Acesso negado\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Acesso negado\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/{{reservationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "{{reservationId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{user2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancelar reserva inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(404);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Reserva não encontrada\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Reserva não encontrada\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancelar reserva sem token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/{{reservationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "{{reservationId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Cancelar a própria reserva -> 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"Sem corpo na resposta\", function () {",
+                  "    pm.expect(pm.response.text()).to.eql(\"\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/{{reservationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "{{reservationId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancelar a mesma reserva de novo -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(404);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Reserva não encontrada\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Reserva não encontrada\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/{{reservationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "{{reservationId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin cancela reserva de outro usuário -> 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/{{adjacentReservationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "{{adjacentReservationId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Horário liberado após cancelamento -> 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.collectionVariables.set(\"reservationId2\", pm.response.json().id);",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{user2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"start_time\": \"{{conflictStart}}\",\n  \"end_time\": \"{{conflictEnd}}\",\n  \"reason\": \"Agora pode\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O mesmo horário que deu 409 antes agora tem que funcionar."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Exclusão de salas (limpeza)",
+      "item": [
+        {
+          "name": "Excluir sala como usuário comum -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", function () { pm.response.to.have.status(403); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(403);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Acesso negado\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Acesso negado\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Excluir sala sem token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () { pm.response.to.have.status(401); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(401);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Excluir sala inexistente -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(404);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Sala não encontrada\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Sala não encontrada\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "999999"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Excluir sala (admin) -> 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reserva some ao excluir a sala (cascade) -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Reserva da sala apagada não aparece mais\", function () {",
+                  "    const id = Number(pm.collectionVariables.get(\"reservationId2\"));",
+                  "    pm.expect(pm.response.json().map(r => r.id)).to.not.include(id);",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reservations/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reservations",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{user2Token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Excluir a mesma sala de novo -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"Erro no formato padrão {status, message}\", function () {",
+                  "    const j = pm.response.json();",
+                  "    pm.expect(j.status).to.eql(404);",
+                  "    pm.expect(j.message).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Mensagem contém \\\"Sala não encontrada\\\"\", function () {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Sala não encontrada\");",
+                  "});",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Excluir 2ª sala (admin) -> 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", function () { pm.response.to.have.status(204); });",
+                  "pm.test(\"Tempo de resposta < 1000ms\", function () { pm.expect(pm.response.responseTime).to.be.below(1000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rooms",
+                "{{roomId2}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
