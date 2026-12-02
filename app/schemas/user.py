@@ -29,3 +29,20 @@ class UserResponse(BaseModel):
     role: str
 
     model_config = ConfigDict(from_attributes=True)
+
+
+# Essa parte foi adicionada ou alterada por Antonio - 2412039
+class UserLogin(BaseModel):
+    """Schema de entrada para autenticação via e-mail e senha."""
+
+    email: str = Field(..., min_length=5, max_length=150)
+    password: str = Field(..., min_length=1)
+
+
+# Essa parte foi adicionada ou alterada por Antonio - 2412039
+class TokenResponse(BaseModel):
+    """Schema de saída contendo o token JWT de acesso."""
+
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
