@@ -35,8 +35,8 @@ alembic upgrade head
 ```bash
 python -m app.seed
 ```
-Por padrão cria o admin `admin@admin.com` com senha `admin123`
-(dá pra trocar com as variáveis `ADMIN_EMAIL`, `ADMIN_PASSWORD` e `ADMIN_NAME`).
+Por padrão cria o admin `admin@reservas.com` com senha `admin123`
+(dá pra trocar com as variáveis `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` e `SEED_ADMIN_NAME`).
 
 ### 5. Iniciar o servidor
 ```bash

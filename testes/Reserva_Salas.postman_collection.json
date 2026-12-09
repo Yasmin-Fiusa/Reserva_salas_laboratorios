@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Reserva de Salas e Laboratórios - Testes",
-    "description": "Coleção de testes da API de Reserva de Salas e Laboratórios.\n\n**Antes de rodar:**\n1. `alembic upgrade head`\n2. `python -m app.seed` (cria admin@admin.com / admin123)\n3. `uvicorn app.main:app --reload`\n\n**Como rodar:** clique com o botão direito na coleção → *Run collection* → *Run*. As pastas precisam rodar **na ordem** (1 → 4), porque os tokens e IDs são salvos em variáveis da coleção e usados nas próximas requests.\n\nCada execução gera um `runId` novo, então dá para rodar várias vezes seguidas sem dar 409 de e-mail/sala repetidos.\n\nStatus cobertos: 200, 201, 204, 401, 403, 404, 409, 422.",
+    "description": "Coleção de testes da API de Reserva de Salas e Laboratórios.\n\n**Antes de rodar:**\n1. `alembic upgrade head`\n2. `python -m app.seed` (cria admin@reservas.com / admin123)\n3. `uvicorn app.main:app --reload`\n\n**Como rodar:** clique com o botão direito na coleção → *Run collection* → *Run*. As pastas precisam rodar **na ordem** (1 → 4), porque os tokens e IDs são salvos em variáveis da coleção e usados nas próximas requests.\n\nCada execução gera um `runId` novo, então dá para rodar várias vezes seguidas sem dar 409 de e-mail/sala repetidos.\n\nStatus cobertos: 200, 201, 204, 401, 403, 404, 409, 422.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -44,7 +44,7 @@
     },
     {
       "key": "adminEmail",
-      "value": "admin@admin.com",
+      "value": "admin@reservas.com",
       "type": "string"
     },
     {
