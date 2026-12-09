@@ -5,3 +5,4 @@ pydantic
 alembic
 bcrypt
 PyJWT
+python-dotenv

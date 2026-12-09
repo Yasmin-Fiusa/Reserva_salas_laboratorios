@@ -8,6 +8,7 @@ import sys
 if __name__ == "__main__" and __package__ is None:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 
 from app.database import Base, SessionLocal, engine
@@ -15,6 +16,8 @@ from app.models import reservation as reservation_model  # noqa: F401
 from app.models.room import Room
 from app.models.user import User
 from app.security import hash_password
+
+load_dotenv()
 
 SAMPLE_ROOMS: tuple[dict[str, str | int], ...] = (
     {
@@ -47,11 +50,15 @@ SAMPLE_ROOMS: tuple[dict[str, str | int], ...] = (
 
 def get_seed_admin_config() -> tuple[str, str, str]:
     """Lê os dados do administrador inicial a partir das variáveis de ambiente."""
-    return (
-        os.getenv("SEED_ADMIN_NAME") or "Administrador",
-        os.getenv("SEED_ADMIN_EMAIL") or "admin@reservas.com",
-        os.getenv("SEED_ADMIN_PASSWORD") or "admin123",
-    )
+    load_dotenv()
+    name = os.getenv("SEED_ADMIN_NAME") or "Administrador"
+    email = os.getenv("SEED_ADMIN_EMAIL")
+    password = os.getenv("SEED_ADMIN_PASSWORD")
+    if not email or not password:
+        raise RuntimeError(
+            "Defina SEED_ADMIN_EMAIL e SEED_ADMIN_PASSWORD no arquivo .env antes de executar o seed."
+        )
+    return name, email, password
 
 
 def seed_admin(db: Session) -> tuple[bool, str]:

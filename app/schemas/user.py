@@ -9,18 +9,6 @@ class UserCreate(BaseModel):
     password: str = Field(..., min_length=6, max_length=72)  # bcrypt só aceita até 72 bytes
 
 
-# dados que o usuário manda pra fazer login
-class UserLogin(BaseModel):
-    email: str
-    password: str
-
-
-# resposta do login com o token JWT
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-
-
 # resposta de usuário - deixei o password_hash de fora de propósito pra nunca vazar a senha na API
 class UserResponse(BaseModel):
     id: int

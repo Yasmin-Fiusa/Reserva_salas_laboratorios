@@ -1,13 +1,24 @@
+import os
+
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
+load_dotenv()
+
 # URL de conexão com o banco de dados SQLite local
-SQLALCHEMY_DATABASE_URL = "sqlite:///./rooms.db"
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL") or "sqlite:///./rooms.db"
+
+connect_args = (
+    {"check_same_thread": False}
+    if SQLALCHEMY_DATABASE_URL.startswith("sqlite")
+    else {}
+)
 
 # Cria o motor de conexão; check_same_thread=False é necessário para o SQLite no FastAPI
 engine = create_engine(
     SQLALCHEMY_DATABASE_URL,
-    connect_args={"check_same_thread": False},
+    connect_args=connect_args,
 )
 
 # Fábrica de sessões para interagir com o banco de dados

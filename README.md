@@ -26,19 +26,25 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Criar as tabelas (Alembic)
+### 3. Configurar variáveis de ambiente (`.env`)
+Copie o arquivo modelo e ajuste as variáveis sensíveis se necessário:
+```powershell
+Copy-Item .env.example .env
+```
+*(No Linux/macOS: `cp .env.example .env`)*
+
+### 4. Criar as tabelas (Alembic)
 ```bash
 alembic upgrade head
 ```
 
-### 4. Criar o administrador inicial
+### 5. Criar o administrador inicial e salas de exemplo
 ```bash
 python -m app.seed
 ```
-Por padrão cria o admin `admin@reservas.com` com senha `admin123`
-(dá pra trocar com as variáveis `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` e `SEED_ADMIN_NAME`).
+Por padrão cria o admin configurado no `.env` (`admin@reservas.com` / `admin123` no modelo inicial) com as variáveis `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` e `SEED_ADMIN_NAME`.
 
-### 5. Iniciar o servidor
+### 6. Iniciar o servidor
 ```bash
 uvicorn app.main:app --reload
 ```
@@ -81,4 +87,12 @@ python -m app.seed
 2. Faça login em `POST /api/login` informando `email` e `password` para obter o `access_token`.
 3. Nas rotas protegidas (ou pelo botão **Authorize** no `/docs`), envie o header **`Authorization: Bearer <access_token>`**.
 
-> Consulte o detalhamento completo das implementações em [docs/DOCUMENTACAO_AUTENTICACAO_SEED.md](docs/DOCUMENTACAO_AUTENTICACAO_SEED.md).
+## Testes Automatizados e Coleção Postman / Insomnia
+- **Testes automatizados (`pytest`):**
+  ```bash
+  pip install -r requirements-dev.txt
+  pytest -v
+  ```
+- **Postman ou Insomnia:** importe o arquivo [testes/Reserva_Salas.postman_collection.json](testes/Reserva_Salas.postman_collection.json) (compatível com ambos) e execute as pastas na ordem `1 → 4` com o servidor rodando.
+
+> Consulte o detalhamento das adições iniciais em [docs/DOCUMENTACAO_AUTENTICACAO_SEED.md](docs/DOCUMENTACAO_AUTENTICACAO_SEED.md) e o guia completo de todas as funções do projeto em [docs/DOCUMENTACAO_COMPLETA_FUNCOES.md](docs/DOCUMENTACAO_COMPLETA_FUNCOES.md).
